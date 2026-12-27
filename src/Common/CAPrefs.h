@@ -32,6 +32,8 @@ extern NSString * const kCAPrefsChangedNotification;
 @property (nonatomic, readonly) BOOL wazeKeepAliveBackground;
 @property (nonatomic, readonly) CGFloat wazeBubbleNormX;   // -1 if default
 @property (nonatomic, readonly) CGFloat wazeBubbleNormY;   // -1 if default
+@property (nonatomic, readonly) CGFloat cinemaDotNormX;    // -1 if default (left edge)
+@property (nonatomic, readonly) CGFloat cinemaDotNormY;    // -1 if default (~14% from top)
 
 @property (nonatomic, readonly) CGFloat splitRatio;
 @property (nonatomic, readonly) CGFloat contentScale;
@@ -61,6 +63,7 @@ extern NSString * const kCAPrefsChangedNotification;
                             workspaceMode:(NSInteger)mode
                            singleBundleID:(NSString *)singleBid;
 - (void)saveBubbleNormalizedPositionX:(CGFloat)nx y:(CGFloat)ny;
+- (void)saveCinemaDotNormalizedPositionX:(CGFloat)nx y:(CGFloat)ny;
 - (void)updateValue:(id)value forKey:(NSString *)key;
 - (void)applyRemoteSyncEnabled:(BOOL)enabled audioMix:(BOOL)audioMix forcePhone:(BOOL)forcePhone verbose:(BOOL)verbose;
 

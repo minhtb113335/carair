@@ -417,10 +417,6 @@ static const CGFloat kCAHeadUnitDockW  = 56.0;
                 [ws.cinemaControlBar.layer renderInContext:ctx];
                 CGContextRestoreGState(ctx);
 
-                UIView *backBtn = [ws.cinemaControlBar valueForKey:@"persistentBackBtn"];
-                if (backBtn && !backBtn.hidden) {
-                    [hitBoxes addObject:@{ @"type" : @"ws_overlay", @"rect" : [NSValue valueWithCGRect:CGRectInset(backBtn.frame, -8.0, -8.0)] }];
-                }
                 if (ws.cinemaControlBar.isHudExpanded) {
                     UIView *hudCard = [ws.cinemaControlBar valueForKey:@"hudCard"];
                     if (hudCard && !hudCard.hidden) {
@@ -431,9 +427,9 @@ static const CGFloat kCAHeadUnitDockW  = 56.0;
                         [hitBoxes addObject:@{ @"type" : @"ws_overlay", @"rect" : [NSValue valueWithCGRect:stripCard.frame] }];
                     }
                 } else {
-                    UIView *wakePill = [ws.cinemaControlBar valueForKey:@"wakeHandlePill"];
-                    if (wakePill && !wakePill.hidden) {
-                        [hitBoxes addObject:@{ @"type" : @"ws_overlay", @"rect" : [NSValue valueWithCGRect:CGRectInset(wakePill.frame, -20.0, -12.0)] }];
+                    UIView *wakeDot = [ws.cinemaControlBar valueForKey:@"wakeDotContainer"];
+                    if (wakeDot && !wakeDot.hidden) {
+                        [hitBoxes addObject:@{ @"type" : @"cinema_dot", @"rect" : [NSValue valueWithCGRect:CGRectInset(wakeDot.frame, -6.0, -6.0)] }];
                     }
                 }
             }
@@ -684,6 +680,17 @@ static NSDictionary<NSString *, NSString *> *CAParseQueryParams(NSString *query)
                         [sl sendActionsForControlEvents:UIControlEventTouchUpInside];
                     } else if ([hit isKindOfClass:[UIControl class]]) {
                         [(UIControl *)hit sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    }
+                });
+                return;
+            } else if ([type isEqualToString:@"cinema_dot"]) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    CASplitWorkspaceViewController *ws = [CACarPlayManager shared].carWorkspace;
+                    if (!ws || !ws.isCinemaFullscreenActive) return;
+                    if (isDouble) {
+                        [ws setCinemaFullscreenActive:NO animated:NO];
+                    } else if (ws.cinemaControlBar) {
+                        [ws.cinemaControlBar revealControlsAndResetAutoHideTimer];
                     }
                 });
                 return;
@@ -970,7 +977,7 @@ static NSDictionary<NSString *, NSString *> *CAParseQueryParams(NSString *query)
             bubVis = NO;
         }
         statusDict = @{
-            @"version" : @"2.5.4",
+            @"version" : @"2.5.5",
         @"youtubeIpadMode" : @(ws ? [ws isYouTubeIPadLayoutCurrentlyActive] : NO),
             @"springBoardPid" : @(getpid()),
             @"carPlayAppPid" : @(cpPid),

@@ -29,6 +29,8 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
 @property (nonatomic, readwrite) BOOL wazeKeepAliveBackground;
 @property (nonatomic, readwrite) CGFloat wazeBubbleNormX;
 @property (nonatomic, readwrite) CGFloat wazeBubbleNormY;
+@property (nonatomic, readwrite) CGFloat cinemaDotNormX;
+@property (nonatomic, readwrite) CGFloat cinemaDotNormY;
 
 @property (nonatomic, readwrite) CGFloat splitRatio;
 @property (nonatomic, readwrite) CGFloat contentScale;
@@ -283,6 +285,11 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
     NSNumber *ny = dict[@"wazeBubbleNormY"];
     self.wazeBubbleNormY = (ny != nil) ? (CGFloat)ny.doubleValue : -1.0;
 
+    NSNumber *cnx = dict[@"cinemaDotNormX"];
+    self.cinemaDotNormX = (cnx != nil) ? (CGFloat)cnx.doubleValue : -1.0;
+    NSNumber *cny = dict[@"cinemaDotNormY"];
+    self.cinemaDotNormY = (cny != nil) ? (CGFloat)cny.doubleValue : -1.0;
+
     NSNumber *ratio = dict[@"splitRatio"];
     CGFloat r = (ratio != nil) ? (CGFloat)ratio.doubleValue : 0.50;
     if (r < 0.25 || r > 0.75) r = 0.50;
@@ -473,6 +480,16 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
     NSMutableDictionary *dict = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
     dict[@"wazeBubbleNormX"] = @(nx);
     dict[@"wazeBubbleNormY"] = @(ny);
+    [dict writeToFile:path atomically:YES];
+}
+
+- (void)saveCinemaDotNormalizedPositionX:(CGFloat)nx y:(CGFloat)ny {
+    self.cinemaDotNormX = nx;
+    self.cinemaDotNormY = ny;
+    NSString *path = [CAPrefs prefsPath];
+    NSMutableDictionary *dict = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
+    dict[@"cinemaDotNormX"] = @(nx);
+    dict[@"cinemaDotNormY"] = @(ny);
     [dict writeToFile:path atomically:YES];
 }
 

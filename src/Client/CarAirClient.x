@@ -2822,11 +2822,11 @@ static BOOL CAShouldBlockUnsolicitedAppleMusicNow(void) {
 
         CALogInstallCrashAndMemoryMonitors(bundleID);
         if (prefs.prefsFileReadableOnDisk) {
-            CALogInfo(@"CLIENT", @"CarAirClient v2.5.4 loaded in %@ (isNav=%d, isWaze=%d, isYT=%d, ytIPadBoot=%d, diskPrefsReadable=1, powerSaver=1)",
+            CALogInfo(@"CLIENT", @"CarAirClient v2.5.5 loaded in %@ (isNav=%d, isWaze=%d, isYT=%d, ytIPadBoot=%d, diskPrefsReadable=1, powerSaver=1)",
                       bundleID, gIsNavigationApp, gIsWazeApp, gIsYouTubeApp, CAIsYouTubeIPadLayoutActiveNow());
             CAStartClientKeyboardBridge(bundleID);
         } else if (gIsYouTubeApp) {
-            CALogInfo(@"CLIENT", @"CarAirClient v2.5.4 loaded in com.google.ios.youtube (ytIPadBoot=%d)",
+            CALogInfo(@"CLIENT", @"CarAirClient v2.5.5 loaded in com.google.ios.youtube (ytIPadBoot=%d)",
                       CAIsYouTubeIPadLayoutActiveNow());
         }
 

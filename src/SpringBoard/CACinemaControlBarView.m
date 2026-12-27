@@ -32,11 +32,13 @@
 @property (nonatomic, strong) UIScrollView *appStripScroll;
 @property (nonatomic, assign) BOOL appStripVisible;
 
-// Persistent Top-Left Back Button (ALWAYS visible in Full-Screen Mode so driver can exit anytime in 1 tap!)
-@property (nonatomic, strong) UIButton *persistentBackBtn;
-
-// Minimal Translucent Bottom-Edge Wake Pill when HUD auto-hides after 5.0s
-@property (nonatomic, strong) UIButton *wakeHandlePill;
+// v2.5.5 Ultra-Minimal AssistiveTouch-Style Translucent Dot when HUD auto-hides:
+// 24x24pt visual dot inside a 44x44pt touch target, alpha 0.26 at rest, draggable & edge-snapping,
+// single-tap reveals HUD (with ← Trở về), double-tap exits Full-Screen directly!
+@property (nonatomic, strong) UIView *wakeDotContainer;
+@property (nonatomic, strong) UIView *wakeDotOuter;
+@property (nonatomic, strong) UIView *wakeDotInner;
+@property (nonatomic, assign) BOOL isDraggingDot;
 
 @property (nonatomic, strong) NSTimer *autoHideTimer;
 @property (nonatomic, assign) BOOL isScrubbing;
@@ -173,19 +175,6 @@ static NSString *CAFormatMovieClock(double seconds) {
         [_hudCard addSubview:b];
     }
 
-    // Persistent Top-Left "← Trở về" Pill — NEVER disappears even after bottom movie controls auto-hide!
-    _persistentBackBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_persistentBackBtn setTitle:@"← Trở về" forState:UIControlStateNormal];
-    [_persistentBackBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    _persistentBackBtn.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightHeavy];
-    _persistentBackBtn.backgroundColor = [UIColor colorWithRed:0.06 green:0.09 blue:0.14 alpha:0.88];
-    _persistentBackBtn.layer.cornerRadius = 14.0;
-    _persistentBackBtn.layer.borderWidth = 1.2;
-    _persistentBackBtn.layer.borderColor = [UIColor colorWithRed:0.35 green:0.96 blue:0.70 alpha:0.85].CGColor;
-    _persistentBackBtn.exclusiveTouch = YES;
-    [_persistentBackBtn addTarget:self action:@selector(tapExitFull) forControlEvents:UIControlEventTouchUpInside];
-    [self addSubview:_persistentBackBtn];
-
     // Floating Movie / Sport App Switcher Strip
     _appStripCard = [[UIView alloc] initWithFrame:CGRectZero];
     _appStripCard.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.13 alpha:0.96];
@@ -199,18 +188,40 @@ static NSString *CAFormatMovieClock(double seconds) {
     [_appStripCard addSubview:_appStripScroll];
     [self addSubview:_appStripCard];
 
-    // Minimal Bottom-Edge Wake Pill when auto-hidden during movie playback
-    _wakeHandlePill = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_wakeHandlePill setTitle:@"━━ 🎬 Điều khiển phim ━━" forState:UIControlStateNormal];
-    [_wakeHandlePill setTitleColor:[UIColor colorWithWhite:0.95 alpha:0.88] forState:UIControlStateNormal];
-    _wakeHandlePill.titleLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightBold];
-    _wakeHandlePill.backgroundColor = [UIColor colorWithRed:0.05 green:0.07 blue:0.11 alpha:0.46];
-    _wakeHandlePill.layer.cornerRadius = 10.0;
-    _wakeHandlePill.layer.borderWidth = 0.8;
-    _wakeHandlePill.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
-    _wakeHandlePill.hidden = YES;
-    [_wakeHandlePill addTarget:self action:@selector(revealControlsAndResetAutoHideTimer) forControlEvents:UIControlEventTouchUpInside];
-    [self addSubview:_wakeHandlePill];
+    // v2.5.5 AssistiveTouch Mini Dot (44x44pt hit target, 24x24pt subtle translucent circle, zero text/subtitle clutter)
+    _wakeDotContainer = [[UIView alloc] initWithFrame:CGRectMake(4.0, 44.0, 44.0, 44.0)];
+    _wakeDotContainer.backgroundColor = [UIColor clearColor];
+    _wakeDotContainer.userInteractionEnabled = YES;
+    _wakeDotContainer.hidden = YES;
+    _wakeDotContainer.alpha = 0.26;
+
+    _wakeDotOuter = [[UIView alloc] initWithFrame:CGRectMake(10.0, 10.0, 24.0, 24.0)];
+    _wakeDotOuter.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.13 alpha:0.62];
+    _wakeDotOuter.layer.cornerRadius = 12.0;
+    _wakeDotOuter.layer.borderWidth = 1.0;
+    _wakeDotOuter.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
+    _wakeDotOuter.userInteractionEnabled = NO;
+    [_wakeDotContainer addSubview:_wakeDotOuter];
+
+    _wakeDotInner = [[UIView alloc] initWithFrame:CGRectMake(7.0, 7.0, 10.0, 10.0)];
+    _wakeDotInner.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.88];
+    _wakeDotInner.layer.cornerRadius = 5.0;
+    _wakeDotInner.userInteractionEnabled = NO;
+    [_wakeDotOuter addSubview:_wakeDotInner];
+
+    UITapGestureRecognizer *dblTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleWakeDotDoubleTap)];
+    dblTap.numberOfTapsRequired = 2;
+    [_wakeDotContainer addGestureRecognizer:dblTap];
+
+    UITapGestureRecognizer *singleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleWakeDotSingleTap)];
+    singleTap.numberOfTapsRequired = 1;
+    [singleTap requireGestureRecognizerToFail:dblTap];
+    [_wakeDotContainer addGestureRecognizer:singleTap];
+
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleWakeDotPan:)];
+    [_wakeDotContainer addGestureRecognizer:pan];
+
+    [self addSubview:_wakeDotContainer];
 }
 
 - (NSArray<CAAppEntry *> *)cinemaCandidateApps {
@@ -365,15 +376,13 @@ static NSString *CAFormatMovieClock(double seconds) {
 - (void)revealControlsAndResetAutoHideTimer {
     [self.autoHideTimer invalidate];
     self.hudExpanded = YES;
-    self.wakeHandlePill.hidden = YES;
+    self.wakeDotContainer.hidden = YES;
     self.hudCard.hidden = NO;
-    self.persistentBackBtn.hidden = NO;
     [UIView animateWithDuration:0.18 animations:^{
         self.hudCard.alpha = 1.0;
-        self.persistentBackBtn.alpha = 0.96;
         if (self.appStripVisible) self.appStripCard.alpha = 1.0;
     }];
-    self.autoHideTimer = [NSTimer scheduledTimerWithTimeInterval:(self.appStripVisible ? 8.0 : 5.0)
+    self.autoHideTimer = [NSTimer scheduledTimerWithTimeInterval:(self.appStripVisible ? 8.0 : 4.5)
                                                           target:self
                                                         selector:@selector(handleAutoHideTimerFired)
                                                         userInfo:nil
@@ -393,13 +402,12 @@ static NSString *CAFormatMovieClock(double seconds) {
     self.autoHideTimer = nil;
     self.hudExpanded = NO;
     self.appStripVisible = NO;
-    self.wakeHandlePill.hidden = NO;
-    self.wakeHandlePill.alpha = 0.72;
-    self.persistentBackBtn.hidden = NO;
+    self.wakeDotContainer.hidden = NO;
+    [self layoutWakeDotWithinBounds:self.bounds];
     void (^hideBlock)(void) = ^{
         self.hudCard.alpha = 0.0;
         self.appStripCard.alpha = 0.0;
-        self.persistentBackBtn.alpha = 0.76;
+        self.wakeDotContainer.alpha = 0.26;
     };
     void (^doneBlock)(BOOL) = ^(__unused BOOL finished) {
         if (!self.hudExpanded) {
@@ -415,14 +423,87 @@ static NSString *CAFormatMovieClock(double seconds) {
     }
 }
 
+- (void)layoutWakeDotWithinBounds:(CGRect)bounds {
+    if (self.isDraggingDot) return;
+    CGFloat W = bounds.size.width;
+    CGFloat H = bounds.size.height;
+    if (W < 120.0 || H < 100.0) return;
+
+    CGFloat side = 44.0;
+    CGFloat edgeMargin = 4.0;
+    CGFloat minY = 8.0;
+    CGFloat maxY = MAX(minY, H - side - 8.0);
+
+    CGFloat nx = [CAPrefs shared].cinemaDotNormX;
+    CGFloat ny = [CAPrefs shared].cinemaDotNormY;
+
+    CGFloat x = (nx >= 0.5) ? (W - side - edgeMargin) : edgeMargin;
+    CGFloat y = (ny >= 0.0 && ny <= 1.0) ? (ny * (H - side)) : round(H * 0.14);
+    if (y < minY) y = minY;
+    if (y > maxY) y = maxY;
+
+    self.wakeDotContainer.frame = CGRectMake(round(x), round(y), side, side);
+}
+
+- (void)handleWakeDotSingleTap {
+    [self revealControlsAndResetAutoHideTimer];
+}
+
+- (void)handleWakeDotDoubleTap {
+    [self tapExitFull];
+}
+
+- (void)handleWakeDotPan:(UIPanGestureRecognizer *)gr {
+    CGRect b = self.bounds;
+    if (b.size.width < 120.0 || b.size.height < 100.0) return;
+    CGFloat side = 44.0;
+
+    if (gr.state == UIGestureRecognizerStateBegan) {
+        self.isDraggingDot = YES;
+        [UIView animateWithDuration:0.12 animations:^{
+            self.wakeDotContainer.alpha = 0.88;
+            self.wakeDotOuter.transform = CGAffineTransformMakeScale(1.14, 1.14);
+        }];
+    } else if (gr.state == UIGestureRecognizerStateChanged) {
+        CGPoint delta = [gr translationInView:self];
+        [gr setTranslation:CGPointZero inView:self];
+        CGPoint c = self.wakeDotContainer.center;
+        c.x = MAX(side * 0.5 + 2.0, MIN(b.size.width - side * 0.5 - 2.0, c.x + delta.x));
+        c.y = MAX(side * 0.5 + 6.0, MIN(b.size.height - side * 0.5 - 6.0, c.y + delta.y));
+        self.wakeDotContainer.center = c;
+    } else if (gr.state == UIGestureRecognizerStateEnded || gr.state == UIGestureRecognizerStateCancelled) {
+        self.isDraggingDot = NO;
+        BOOL snapRight = (self.wakeDotContainer.center.x >= b.size.width * 0.5);
+        CGFloat edgeMargin = 4.0;
+        CGFloat targetX = snapRight ? (b.size.width - side - edgeMargin) : edgeMargin;
+        CGFloat minY = 8.0;
+        CGFloat maxY = MAX(minY, b.size.height - side - 8.0);
+        CGFloat targetY = MAX(minY, MIN(maxY, self.wakeDotContainer.frame.origin.y));
+
+        CGFloat nx = snapRight ? 1.0 : 0.0;
+        CGFloat ny = (b.size.height > side) ? (targetY / (b.size.height - side)) : 0.14;
+        [[CAPrefs shared] saveCinemaDotNormalizedPositionX:nx y:ny];
+
+        [UIView animateWithDuration:0.24
+                              delay:0
+             usingSpringWithDamping:0.82
+              initialSpringVelocity:0.3
+                            options:UIViewAnimationOptionCurveEaseOut
+                         animations:^{
+            self.wakeDotContainer.frame = CGRectMake(round(targetX), round(targetY), side, side);
+            self.wakeDotOuter.transform = CGAffineTransformIdentity;
+            self.wakeDotContainer.alpha = 0.26;
+        } completion:nil];
+    }
+}
+
 - (void)layoutWithinWorkspaceBounds:(CGRect)bounds {
     self.frame = bounds;
     CGFloat W = bounds.size.width;
     CGFloat H = bounds.size.height;
     if (W < 180.0 || H < 120.0) return;
 
-    // Top-left persistent Back button (always reachable inside VF8's 437x322 visible area!)
-    self.persistentBackBtn.frame = CGRectMake(8.0, 7.0, 82.0, 28.0);
+    [self layoutWakeDotWithinBounds:bounds];
 
     CGFloat barW = MIN(W - 10.0, 560.0);
     CGFloat barH = (H < 360.0) ? 62.0 : 70.0;
@@ -471,10 +552,6 @@ static NSString *CAFormatMovieClock(double seconds) {
     CGFloat stripW = MIN(barW, 560.0);
     self.appStripCard.frame = CGRectMake(round((W - stripW) * 0.5), MAX(6.0, barY - 72.0), stripW, 66.0);
     self.appStripScroll.frame = self.appStripCard.bounds;
-
-    // Bottom Wake Handle Pill
-    CGFloat pillW = 166.0;
-    self.wakeHandlePill.frame = CGRectMake(round((W - pillW) * 0.5), H - 23.0, pillW, 20.0);
 }
 
 #pragma mark - Scrubber & Button Actions
