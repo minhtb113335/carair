@@ -35,6 +35,7 @@
 @property (nonatomic, assign) NSInteger lastRenderedStyle;
 @property (nonatomic, assign) BOOL lastRenderedExtra;
 @property (nonatomic, copy) NSString *lastRenderedMapBid;
+@property (nonatomic, assign) NSInteger lastRenderedGPSOffset;
 @property (nonatomic, assign) CGPoint panGrabPointInWindow;
 @end
 
@@ -77,15 +78,18 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
 }
 
 - (NSString *)resolvedActiveMapBundleID {
-    NSString *prefMap = [CAPrefs shared].preferredMapBundleID;
-    if (prefMap.length) return prefMap;
-    return @"com.waze.iphone";
+    return [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
 }
 
 - (NSString *)shortBrandTagForMapBundleID:(NSString *)mapBid {
-    if ([mapBid isEqualToString:@"com.google.Maps"]) return @"G.MAPS";
-    if ([mapBid isEqualToString:@"com.waze.iphone"]) return @"WAZE";
-    if ([mapBid isEqualToString:@"com.apple.Maps"]) return @"MAPS";
+    NSString *low = (mapBid ?: @"").lowercaseString;
+    if ([low isEqualToString:@"vn.vietmap.live"] || [low containsString:@"vietmap"]) return @"VIETMAP";
+    if ([low isEqualToString:@"com.lumi.gofa"] || [low containsString:@"gofa"]) return @"GOFA";
+    if ([low isEqualToString:@"com.waze.iphone"] || [low containsString:@"waze"]) return @"WAZE";
+    if ([low isEqualToString:@"com.wynauto.wyn"] || [low containsString:@"wyn"]) return @"WYN";
+    if ([low isEqualToString:@"vn.aimap.ios"] || [low containsString:@"aimap"]) return @"AIMAP";
+    if ([low isEqualToString:@"com.google.maps"]) return @"G.MAPS";
+    if ([low isEqualToString:@"com.apple.maps"]) return @"MAPS";
     NSString *name = [[[CAAppLauncher shared] displayNameForBundleID:mapBid] uppercaseString] ?: @"MAP";
     if (name.length > 7) name = [name substringToIndex:7];
     return name;
@@ -262,12 +266,17 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
                                    limit:(NSInteger)lim
                                overspeed:(BOOL)over {
     [self ensureMapIconForBundleID:activeMapBid];
-    BOOL isWaze = [activeMapBid isEqualToString:@"com.waze.iphone"] || [activeMapBid.lowercaseString containsString:@"waze"];
-    BOOL isGMaps = [activeMapBid isEqualToString:@"com.google.Maps"];
+    NSString *low = (activeMapBid ?: @"").lowercaseString;
+    BOOL isWaze = [low isEqualToString:@"com.waze.iphone"] || [low containsString:@"waze"];
+    BOOL isGMaps = [low isEqualToString:@"com.google.maps"];
+    BOOL isVietmap = [low isEqualToString:@"vn.vietmap.live"] || [low containsString:@"vietmap"];
+    BOOL isGofa = [low isEqualToString:@"com.lumi.gofa"] || [low containsString:@"gofa"];
+    BOOL isWyn = [low isEqualToString:@"com.wynauto.wyn"] || [low containsString:@"wyn"];
+    BOOL isAIMap = [low isEqualToString:@"vn.aimap.ios"] || [low containsString:@"aimap"];
 
-    // Show Red Speed-Limit Ring ONLY when Waze is the active map AND a real speed limit (> 0) is active;
-    // otherwise show the active map's authentic app icon (Google Maps icon for Google Maps, Waze icon for Waze)!
-    BOOL showLimitRing = (isWaze && lim > 0);
+    // Show Red Speed-Limit Ring whenever the active data source reports a real speed limit (> 0);
+    // otherwise show the active source's authentic app icon!
+    BOOL showLimitRing = (lim > 0);
     self.limitSignOuter.hidden = !showLimitRing;
     self.mapIconView.hidden = showLimitRing;
     if (showLimitRing) {
@@ -279,6 +288,38 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
         self.cardView.layer.borderColor = [UIColor colorWithRed:1.0 green:0.24 blue:0.22 alpha:0.96].CGColor;
         self.cardView.layer.borderWidth = 2.0;
         self.cardView.backgroundColor = [UIColor colorWithRed:0.28 green:0.05 blue:0.06 alpha:0.95];
+    } else if (isVietmap) {
+        // Vietmap Live Emerald Theme
+        self.speedValueLabel.textColor = [UIColor whiteColor];
+        self.cardView.layer.borderColor = [UIColor colorWithRed:0.12 green:0.84 blue:0.56 alpha:0.82].CGColor;
+        self.cardView.layer.borderWidth = 1.4;
+        self.cardView.backgroundColor = [UIColor colorWithRed:0.04 green:0.11 blue:0.09 alpha:0.94];
+        self.speedUnitLabel.textColor = [UIColor colorWithRed:0.36 green:0.96 blue:0.72 alpha:0.98];
+        self.liveDot.backgroundColor = [UIColor colorWithRed:0.20 green:0.95 blue:0.58 alpha:1.0];
+    } else if (isGofa) {
+        // GOFA Amber-Orange Theme
+        self.speedValueLabel.textColor = [UIColor whiteColor];
+        self.cardView.layer.borderColor = [UIColor colorWithRed:1.0 green:0.62 blue:0.16 alpha:0.84].CGColor;
+        self.cardView.layer.borderWidth = 1.4;
+        self.cardView.backgroundColor = [UIColor colorWithRed:0.13 green:0.08 blue:0.04 alpha:0.94];
+        self.speedUnitLabel.textColor = [UIColor colorWithRed:1.0 green:0.76 blue:0.38 alpha:0.98];
+        self.liveDot.backgroundColor = [UIColor colorWithRed:1.0 green:0.72 blue:0.22 alpha:1.0];
+    } else if (isWyn) {
+        // Wyn Violet-Indigo Theme
+        self.speedValueLabel.textColor = [UIColor whiteColor];
+        self.cardView.layer.borderColor = [UIColor colorWithRed:0.60 green:0.46 blue:1.0 alpha:0.84].CGColor;
+        self.cardView.layer.borderWidth = 1.4;
+        self.cardView.backgroundColor = [UIColor colorWithRed:0.08 green:0.06 blue:0.15 alpha:0.94];
+        self.speedUnitLabel.textColor = [UIColor colorWithRed:0.76 green:0.66 blue:1.0 alpha:0.98];
+        self.liveDot.backgroundColor = [UIColor colorWithRed:0.66 green:0.54 blue:1.0 alpha:1.0];
+    } else if (isAIMap) {
+        // AIMap Teal-Blue Theme
+        self.speedValueLabel.textColor = [UIColor whiteColor];
+        self.cardView.layer.borderColor = [UIColor colorWithRed:0.18 green:0.76 blue:0.98 alpha:0.84].CGColor;
+        self.cardView.layer.borderWidth = 1.4;
+        self.cardView.backgroundColor = [UIColor colorWithRed:0.04 green:0.09 blue:0.14 alpha:0.94];
+        self.speedUnitLabel.textColor = [UIColor colorWithRed:0.48 green:0.86 blue:1.0 alpha:0.98];
+        self.liveDot.backgroundColor = [UIColor colorWithRed:0.26 green:0.92 blue:0.86 alpha:1.0];
     } else if (isGMaps) {
         // Unified Google Maps Theme (Google Royal Blue border + Google Green live dot)
         self.speedValueLabel.textColor = [UIColor whiteColor];
@@ -299,7 +340,7 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
             ? [UIColor colorWithRed:0.20 green:0.96 blue:0.55 alpha:1.0]
             : [UIColor colorWithRed:0.25 green:0.82 blue:1.0 alpha:0.90];
     } else {
-        // Apple Maps / Vietmap / Other Navigation App Theme
+        // Apple Maps / Other Navigation App Theme
         self.speedValueLabel.textColor = [UIColor whiteColor];
         self.cardView.layer.borderColor = [UIColor colorWithRed:0.20 green:0.88 blue:0.62 alpha:0.72].CGColor;
         self.cardView.layer.borderWidth = 1.4;
@@ -319,15 +360,19 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
         return;
     }
 
+    CAPrefs *prefs = [CAPrefs shared];
     NSString *activeMapBid = [self resolvedActiveMapBundleID];
     BOOL mapChanged = ![activeMapBid isEqualToString:(self.lastRenderedMapBid ?: @"")];
-    BOOL stateMatchesMap = (!incoming.mapBundleID.length || [incoming.mapBundleID isEqualToString:activeMapBid]);
+    NSInteger gpsOffset = prefs.speedBubbleGPSOffsetKmh;
+    BOOL offsetChanged = (gpsOffset != self.lastRenderedGPSOffset);
+    BOOL stateMatchesMap = (!incoming.mapBundleID.length || [incoming.mapBundleID.lowercaseString isEqualToString:activeMapBid.lowercaseString]);
 
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    NSInteger spd = MAX(0, incoming.speedKmh);
+    NSInteger spd = [prefs calibratedSpeedKmhFromRaw:incoming.speedKmh];
     NSInteger lim = stateMatchesMap ? incoming.speedLimitKmh : 0;
     BOOL over = (lim > 0 && spd > lim);
     BOOL urgentChange = mapChanged ||
+                        offsetChanged ||
                         (over != self.isOverspeed) ||
                         (stateMatchesMap && incoming.alertTitle.length > 0 &&
                          ![incoming.alertTitle isEqualToString:(self.currentState.alertTitle ?: @"")]);
@@ -343,13 +388,14 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
     self.lastTelemetryRenderAt = now;
     self.isOverspeed = over;
     self.lastRenderedMapBid = activeMapBid;
+    self.lastRenderedGPSOffset = gpsOffset;
 
     CASetLabelTextIfChanged(self.speedValueLabel, [NSString stringWithFormat:@"%ld", (long)spd]);
     [self applyMapBrandThemeForMapBundleID:activeMapBid limit:lim overspeed:over];
 
     BOOL nowExtra = [self hasActiveNavOrAlertSection];
     if (nowExtra) {
-        NSString *mapName = [[CAAppLauncher shared] displayNameForBundleID:activeMapBid];
+        NSString *mapName = [CAPrefs displayNameForSpeedBubbleSourceBundleID:activeMapBid];
         if (self.currentState.alertTitle.length > 0) {
             if ([self.currentState.alertIconType isEqualToString:@"camera"]) {
                 CASetLabelTextIfChanged(self.navSymbolLabel, @"◉");
@@ -378,10 +424,10 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
         }
     }
 
-    NSInteger curStyle = [CAPrefs shared].wazeBubbleStyle;
+    NSInteger curStyle = prefs.wazeBubbleStyle;
     if (prevExtra != nowExtra) {
         [self refreshAppearanceAndPositionInSuperviewAnimated:NO];
-    } else if (mapChanged || curStyle != self.lastRenderedStyle || nowExtra != self.lastRenderedExtra) {
+    } else if (mapChanged || offsetChanged || curStyle != self.lastRenderedStyle || nowExtra != self.lastRenderedExtra) {
         [self setNeedsLayout];
     }
 }
@@ -415,7 +461,11 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
         self.liveDot.frame = CGRectMake(b.size.width - 11.0, 6.0, 5.5, 5.5);
         self.speedValueLabel.font = [UIFont monospacedDigitSystemFontOfSize:20.5 weight:UIFontWeightHeavy];
         self.speedValueLabel.frame = CGRectMake(2.0, 41.0, b.size.width - 4.0, 23.0);
-        CASetLabelTextIfChanged(self.speedUnitLabel, mapShort);
+        NSInteger gpsOffV = [CAPrefs shared].speedBubbleGPSOffsetKmh;
+        NSString *vertTag = (gpsOffV != 0) ? [NSString stringWithFormat:@"%@ %+ld", mapShort, (long)gpsOffV] : mapShort;
+        CASetLabelTextIfChanged(self.speedUnitLabel, vertTag);
+        self.speedUnitLabel.adjustsFontSizeToFitWidth = YES;
+        self.speedUnitLabel.minimumScaleFactor = 0.65;
         self.speedUnitLabel.frame = CGRectMake(2.0, 63.0, b.size.width - 4.0, 12.0);
 
         self.navDivider.hidden = !hasExtra;
@@ -443,8 +493,14 @@ static inline void CASetLabelTextIfChanged(UILabel *lbl, NSString *txt) {
 
         self.speedValueLabel.font = [UIFont monospacedDigitSystemFontOfSize:23.0 weight:UIFontWeightHeavy];
         self.speedValueLabel.frame = CGRectMake(46.0, 3.0, 72.0, 26.0);
-        CASetLabelTextIfChanged(self.speedUnitLabel, [NSString stringWithFormat:@"km/h • %@", mapShort]);
-        self.speedUnitLabel.frame = CGRectMake(44.0, 29.0, 82.0, 13.0);
+        NSInteger gpsOffH = [CAPrefs shared].speedBubbleGPSOffsetKmh;
+        NSString *horizTag = (gpsOffH != 0)
+            ? [NSString stringWithFormat:@"km/h • %@ %+ld", mapShort, (long)gpsOffH]
+            : [NSString stringWithFormat:@"km/h • %@", mapShort];
+        CASetLabelTextIfChanged(self.speedUnitLabel, horizTag);
+        self.speedUnitLabel.adjustsFontSizeToFitWidth = YES;
+        self.speedUnitLabel.minimumScaleFactor = 0.72;
+        self.speedUnitLabel.frame = CGRectMake(44.0, 29.0, 84.0, 13.0);
         self.liveDot.frame = CGRectMake(120.0, 8.0, 6.0, 6.0);
 
         self.navDivider.hidden = !hasExtra;

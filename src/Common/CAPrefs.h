@@ -23,9 +23,12 @@ extern NSString * const kCAPrefsChangedNotification;
 @property (nonatomic, readonly) BOOL autoDimPhoneOnCarPlay;
 @property (nonatomic, readonly) BOOL carPlayFiveColumnGrid;
 
-// Navigation Map & Floating Speed Bubble (Supports Waze, Google Maps, Apple Maps, Vietmap, etc.)
+// Navigation Map & Floating Speed Bubble (Supports Vietmap Live, GOFA, Waze, Wyn, AIMap, Google Maps, Apple Maps)
 @property (nonatomic, copy, readonly) NSString *preferredMapBundleID;
 @property (nonatomic, readonly) NSInteger bubbleDisplayMode; // 0 = Off, 1 = Auto (1-pane show, 2-pane hide), 2 = Always
+@property (nonatomic, readonly) BOOL speedBubbleEnabled;
+@property (nonatomic, copy, readonly) NSString *speedBubbleSourceBundleID;
+@property (nonatomic, readonly) NSInteger speedBubbleGPSOffsetKmh; // Clamped -10..+10 km/h
 @property (nonatomic, readonly) BOOL wazeBubbleEnabled;
 @property (nonatomic, readonly) NSInteger wazeBubbleStyle; // 0 = Horizontal, 1 = Vertical (Dock)
 @property (nonatomic, readonly) CGFloat wazeBubbleScale;   // 0.85, 1.0, 1.15
@@ -51,9 +54,15 @@ extern NSString * const kCAPrefsChangedNotification;
 + (instancetype)shared;
 + (NSString *)prefsPath;
 + (BOOL)isNavigationBundleID:(NSString *)bundleID;
++ (BOOL)isSpeedBubbleSourceBundleID:(NSString *)bundleID;
++ (NSArray<NSString *> *)supportedSpeedBubbleSourceBundleIDs;
++ (NSString *)displayNameForSpeedBubbleSourceBundleID:(NSString *)bundleID;
 + (BOOL)isMediaOrCinemaCandidateBundleID:(NSString *)bundleID;
 - (void)reload;
 - (BOOL)isAppBridged:(NSString *)bundleID;
+- (BOOL)isSpeedBubbleSourceSelectedForBundleID:(NSString *)bundleID;
+- (NSString *)resolvedSpeedBubbleSourceBundleID;
+- (NSInteger)calibratedSpeedKmhFromRaw:(NSInteger)rawSpeedKmh;
 - (void)setApp:(NSString *)bundleID bridged:(BOOL)bridged;
 - (void)selectPreferredMapBundleID:(NSString *)mapBundleID;
 - (void)selectPreferredCinemaBundleID:(NSString *)cinemaBundleID;

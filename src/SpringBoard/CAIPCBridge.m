@@ -137,7 +137,7 @@ NSString * const kCAMediaTelemetryDidUpdateNotification = @"com.carair.media.tel
 - (void)start {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        self.syncedMapBundleID = [CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone";
+        self.syncedMapBundleID = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
         self.latestTelemetry.mapBundleID = self.syncedMapBundleID;
         [self startUDPServer];
         [self startHLPWebSocketServer];
@@ -149,11 +149,11 @@ NSString * const kCAMediaTelemetryDidUpdateNotification = @"com.carair.media.tel
 }
 
 - (void)handlePrefsChangedInIPC {
-    [self syncActiveMapBundleID:[CAPrefs shared].preferredMapBundleID];
+    [self syncActiveMapBundleID:[[CAPrefs shared] resolvedSpeedBubbleSourceBundleID]];
 }
 
 - (void)syncActiveMapBundleID:(NSString *)mapBundleID {
-    NSString *target = mapBundleID.length ? mapBundleID : ([CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone");
+    NSString *target = mapBundleID.length ? mapBundleID : [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
     dispatch_async(self.ipcQueue, ^{
         if ([self.syncedMapBundleID isEqualToString:target] &&
             [self.latestTelemetry.mapBundleID isEqualToString:target]) {
@@ -296,16 +296,18 @@ NSString * const kCAMediaTelemetryDidUpdateNotification = @"com.carair.media.tel
         NSString *bid = [msg substringFromIndex:7];
         CAPrefs *prefs = [CAPrefs shared];
         BOOL bridged = [prefs isAppBridged:bid];
+        BOOL speedSrc = prefs.speedBubbleEnabled && [prefs isSpeedBubbleSourceSelectedForBundleID:bid];
         BOOL hosted = [[CACarPlayManager shared] isBundleIDHostedInCarAirThreadSafe:bid];
         BOOL freezeMap = [[CACarPlayManager shared] shouldFreezeNavBundleIDThreadSafe:bid];
-        NSString *reply = [NSString stringWithFormat:@"PREFS!|enabled=%d|audioMix=%d|bridged=%d|forcePhone=%d|verbose=%d|hosted=%d|freezeMap=%d",
+        NSString *reply = [NSString stringWithFormat:@"PREFS!|enabled=%d|audioMix=%d|bridged=%d|forcePhone=%d|verbose=%d|hosted=%d|freezeMap=%d|speedSrc=%d",
                            prefs.enabled ? 1 : 0,
                            prefs.audioMixEnabled ? 1 : 0,
                            bridged ? 1 : 0,
                            prefs.forcePhoneModeForNavApps ? 1 : 0,
                            prefs.verboseLogging ? 1 : 0,
                            hosted ? 1 : 0,
-                           freezeMap ? 1 : 0];
+                           freezeMap ? 1 : 0,
+                           speedSrc ? 1 : 0];
         NSData *outData = [reply dataUsingEncoding:NSUTF8StringEncoding];
         if (peer && self.udpFD >= 0) {
             sendto(self.udpFD, outData.bytes, outData.length, MSG_DONTWAIT, (const struct sockaddr *)peer, peerLen);
@@ -316,6 +318,11 @@ NSString * const kCAMediaTelemetryDidUpdateNotification = @"com.carair.media.tel
     if ([msg hasPrefix:@"WAZE|"]) {
         NSString *kvBody = [msg substringFromIndex:5];
         [self parseWazeKeyValueTelemetry:kvBody];
+        return;
+    }
+
+    if ([msg hasPrefix:@"SPEED_SRC|"]) {
+        [self parseGenericSourceTelemetry:[msg substringFromIndex:10]];
         return;
     }
 
@@ -336,13 +343,14 @@ NSString * const kCAMediaTelemetryDidUpdateNotification = @"com.carair.media.tel
         if (parts.count >= 2 && parts[0].length > 0) {
             NSString *navBid = parts[0];
             NSInteger kmh = MAX(0, [parts[1] integerValue]);
-            NSString *activeMap = [CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone";
+            NSString *bubbleSrc = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
             NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-            if ([navBid isEqualToString:activeMap] || (now - self.lastWazeHookPacketAt) > 3.5) {
+            BOOL isSelectedSource = ([navBid.lowercaseString isEqualToString:bubbleSrc.lowercaseString]);
+            if (isSelectedSource || (now - self.lastWazeHookPacketAt) > 3.5) {
                 CAWazeTelemetryState *next = [self.latestTelemetry copy];
                 next.speedKmh = kmh;
-                next.mapBundleID = [navBid isEqualToString:activeMap] ? navBid : activeMap;
-                next.sourceTag = @"nav_gps";
+                next.mapBundleID = bubbleSrc;
+                next.sourceTag = isSelectedSource ? @"src_gps" : @"nav_gps";
                 next.updatedAt = now;
                 [self publishTelemetryState:next];
             }
@@ -653,11 +661,72 @@ static BOOL CAParseMetricsFields(NSArray<NSString *> *parts,
     });
 }
 
+- (void)parseGenericSourceTelemetry:(NSString *)body {
+    if (!body.length) return;
+    NSArray<NSString *> *parts = [body componentsSeparatedByString:@"|"];
+    if (parts.count < 2 || !parts[0].length) return;
+    NSString *srcBid = parts[0];
+    NSString *selectedSrc = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
+
+    NSMutableDictionary<NSString *, NSString *> *kv = [NSMutableDictionary dictionary];
+    for (NSUInteger i = 1; i < parts.count; i++) {
+        NSString *p = parts[i];
+        NSRange eq = [p rangeOfString:@"="];
+        if (eq.location != NSNotFound && eq.location > 0) {
+            kv[[p substringToIndex:eq.location]] = [p substringFromIndex:eq.location + 1];
+        }
+    }
+    BOOL isDemo = [kv[@"src"] isEqualToString:@"demo"];
+    if (!isDemo && ![srcBid.lowercaseString isEqualToString:selectedSrc.lowercaseString]) {
+        return;
+    }
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    self.lastWazeHookPacketAt = now;
+
+    CAWazeTelemetryState *next = [self.latestTelemetry copy];
+    if (kv[@"spd"]) next.speedKmh = MAX(0, MIN(299, [kv[@"spd"] integerValue]));
+    if (kv[@"lim"]) {
+        NSInteger l = [kv[@"lim"] integerValue];
+        next.speedLimitKmh = (l > 0 && l <= 160) ? l : 0;
+    }
+    if (kv[@"nav"]) next.isNavigating = ([kv[@"nav"] integerValue] != 0);
+    if (kv[@"trn"]) {
+        NSString *t = kv[@"trn"];
+        next.turnRawType = t;
+        next.turnSymbol = [CAIPCBridge symbolForTurnToken:t];
+    }
+    if (kv[@"dst"]) {
+        NSInteger d = [kv[@"dst"] integerValue];
+        next.turnDistanceM = (d >= 0 && d <= 500000) ? d : -1;
+    }
+    if (kv[@"st"]) next.streetName = kv[@"st"];
+    if (kv[@"alr"]) {
+        next.alertTitle = kv[@"alr"];
+        NSString *lowAlr = next.alertTitle.lowercaseString;
+        if ([lowAlr containsString:@"cam"] || [lowAlr containsString:@"speed"] || [lowAlr containsString:@"red_light"]) {
+            next.alertIconType = @"camera";
+        } else if ([lowAlr containsString:@"police"] || [lowAlr containsString:@"cảnh sát"] || [lowAlr containsString:@"csgt"]) {
+            next.alertIconType = @"police";
+        } else if (next.alertTitle.length > 0) {
+            next.alertIconType = @"hazard";
+        } else {
+            next.alertIconType = @"";
+        }
+    }
+    if (kv[@"alrD"]) next.alertDistanceM = [kv[@"alrD"] integerValue];
+    next.sourceTag = kv[@"src"] ?: @"src";
+    next.mapBundleID = isDemo ? selectedSrc : srcBid;
+    next.updatedAt = now;
+    [self publishTelemetryState:next];
+}
+
 - (void)parseWazeKeyValueTelemetry:(NSString *)kvBody {
     if (!kvBody.length) return;
-    NSString *activeMap = [CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone";
-    // Ignore stray Waze packets whenever the user is using Google Maps or another map app!
-    if (![activeMap isEqualToString:@"com.waze.iphone"] && ![activeMap.lowercaseString containsString:@"waze"]) {
+    NSString *bubbleSrc = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
+    BOOL isDemo = [kvBody containsString:@"src=demo"];
+    // Ignore stray Waze packets whenever the selected Speed Bubble source is a different app!
+    if (!isDemo && ![bubbleSrc isEqualToString:@"com.waze.iphone"] && ![bubbleSrc.lowercaseString containsString:@"waze"]) {
         return;
     }
     NSArray<NSString *> *pairs = [kvBody componentsSeparatedByString:@"|"];
@@ -727,7 +796,7 @@ static BOOL CAParseMetricsFields(NSArray<NSString *> *parts,
         next.alertDistanceM = -1;
     }
     next.sourceTag = kv[@"src"] ?: @"waze";
-    next.mapBundleID = @"com.waze.iphone";
+    next.mapBundleID = isDemo ? bubbleSrc : @"com.waze.iphone";
     next.updatedAt = now;
 
     [self publishTelemetryState:next];
@@ -988,8 +1057,8 @@ static BOOL CAParseMetricsFields(NSArray<NSString *> *parts,
         return;
     }
     if ([type isEqualToString:@"s"]) {
-        NSString *activeMap = [CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone";
-        if (![activeMap isEqualToString:@"com.waze.iphone"] && ![activeMap.lowercaseString containsString:@"waze"]) {
+        NSString *bubbleSrc = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
+        if (![bubbleSrc isEqualToString:@"com.waze.iphone"] && ![bubbleSrc.lowercaseString containsString:@"waze"]) {
             return;
         }
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];

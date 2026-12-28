@@ -713,15 +713,17 @@ static Class CAEnsureCarPlayRootSceneWindowClass(void) {
 }
 
 - (void)handlePrefsChanged {
-    NSString *prefMap = [CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone";
-    [[CAIPCBridge shared] syncActiveMapBundleID:prefMap];
+    NSString *bubbleSrc = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
+    [[CAIPCBridge shared] syncActiveMapBundleID:bubbleSrc];
     if (![CAPrefs shared].wazeKeepAliveBackground) {
-        NSArray<NSString *> *knownMaps = @[@"com.waze.iphone", @"com.google.Maps"];
+        NSMutableOrderedSet<NSString *> *knownMaps = [NSMutableOrderedSet orderedSetWithArray:@[@"com.waze.iphone", @"com.google.Maps"]];
+        [knownMaps addObjectsFromArray:[CAPrefs supportedSpeedBubbleSourceBundleIDs]];
         BOOL bubbleOff = ([CAPrefs shared].bubbleDisplayMode == 0);
+        NSString *prefMap = [CAPrefs shared].preferredMapBundleID ?: @"com.waze.iphone";
         for (NSString *mapBid in knownMaps) {
             BOOL visibleNow = (self.overlayVisible && self.carWorkspace && [self.carWorkspace isBundleIDCurrentlyVisible:mapBid]);
             if (!visibleNow && [[CAAppLauncher shared] isProcessRunningForBundleID:mapBid]) {
-                if (bubbleOff || ![mapBid isEqualToString:prefMap]) {
+                if (bubbleOff || (![mapBid isEqualToString:bubbleSrc] && ![mapBid isEqualToString:prefMap])) {
                     [[CAAppLauncher shared] closeAppOnCarPlayDetach:mapBid];
                 }
             }
@@ -744,7 +746,7 @@ static Class CAEnsureCarPlayRootSceneWindowClass(void) {
 - (void)syncMapBackgroundKeepAlive {
     self.telemetryBootstrapGen++;
     NSUInteger gen = self.telemetryBootstrapGen;
-    NSString *desiredMap = (self.carWorkspace ? [self.carWorkspace preferredMapBundleID] : [CAPrefs shared].preferredMapBundleID);
+    NSString *desiredMap = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
 
     BOOL shouldKeep = [CAPrefs shared].enabled && [CAPrefs shared].wazeKeepAliveBackground &&
                       self.overlayVisible && (self.carWorkspace != nil);

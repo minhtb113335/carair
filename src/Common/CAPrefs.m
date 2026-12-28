@@ -23,6 +23,9 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
 
 @property (nonatomic, copy, readwrite) NSString *preferredMapBundleID;
 @property (nonatomic, readwrite) NSInteger bubbleDisplayMode;
+@property (nonatomic, readwrite) BOOL speedBubbleEnabled;
+@property (nonatomic, copy, readwrite) NSString *speedBubbleSourceBundleID;
+@property (nonatomic, readwrite) NSInteger speedBubbleGPSOffsetKmh;
 @property (nonatomic, readwrite) BOOL wazeBubbleEnabled;
 @property (nonatomic, readwrite) NSInteger wazeBubbleStyle;
 @property (nonatomic, readwrite) CGFloat wazeBubbleScale;
@@ -61,14 +64,51 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
     return inst;
 }
 
++ (NSArray<NSString *> *)supportedSpeedBubbleSourceBundleIDs {
+    return @[
+        @"vn.vietmap.live",
+        @"com.lumi.GOFA",
+        @"com.waze.iphone",
+        @"com.wynauto.wyn",
+        @"vn.aimap.ios"
+    ];
+}
+
++ (BOOL)isSpeedBubbleSourceBundleID:(NSString *)bundleID {
+    if (!bundleID.length) return NO;
+    NSString *low = bundleID.lowercaseString;
+    return ([low isEqualToString:@"vn.vietmap.live"] ||
+            [low isEqualToString:@"com.lumi.gofa"] ||
+            [low isEqualToString:@"com.waze.iphone"] ||
+            [low isEqualToString:@"com.wynauto.wyn"] ||
+            [low isEqualToString:@"vn.aimap.ios"] ||
+            [low containsString:@"vietmap"] ||
+            [low containsString:@"gofa"] ||
+            [low containsString:@"waze"] ||
+            [low containsString:@"wyn"] ||
+            [low containsString:@"aimap"]);
+}
+
++ (NSString *)displayNameForSpeedBubbleSourceBundleID:(NSString *)bundleID {
+    if (!bundleID.length) return @"Waze";
+    NSString *low = bundleID.lowercaseString;
+    if ([low isEqualToString:@"vn.vietmap.live"] || [low containsString:@"vietmap"]) return @"Vietmap Live";
+    if ([low isEqualToString:@"com.lumi.gofa"] || [low containsString:@"gofa"]) return @"GOFA";
+    if ([low isEqualToString:@"com.waze.iphone"] || [low containsString:@"waze"]) return @"Waze";
+    if ([low isEqualToString:@"com.wynauto.wyn"] || [low containsString:@"wyn"]) return @"Wyn";
+    if ([low isEqualToString:@"vn.aimap.ios"] || [low containsString:@"aimap"]) return @"AIMap";
+    if ([low isEqualToString:@"com.google.maps"]) return @"Google Maps";
+    if ([low isEqualToString:@"com.apple.maps"]) return @"Apple Maps";
+    return [[bundleID componentsSeparatedByString:@"."] lastObject] ?: bundleID;
+}
+
 + (BOOL)isNavigationBundleID:(NSString *)bundleID {
     if (!bundleID.length) return NO;
     NSString *low = bundleID.lowercaseString;
     return ([low isEqualToString:@"com.waze.iphone"] ||
             [low isEqualToString:@"com.google.maps"] ||
             [low isEqualToString:@"com.apple.maps"] ||
-            [low containsString:@"waze"] ||
-            [low containsString:@"vietmap"] ||
+            [self isSpeedBubbleSourceBundleID:bundleID] ||
             [low containsString:@"navitel"] ||
             [low containsString:@"sygic"] ||
             [low containsString:@"here.mobility"] ||
@@ -184,6 +224,10 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
             mut[@"bubbleDisplayMode"] = @0;
         }
         mut[@"wazeBubbleEnabled"] = @([mut[@"bubbleDisplayMode"] integerValue] != 0);
+        mut[@"speedBubbleEnabled"] = mut[@"wazeBubbleEnabled"];
+        if (mut[@"speedBubbleGPSOffsetKmh"] == nil) {
+            mut[@"speedBubbleGPSOffsetKmh"] = @0;
+        }
 
         NSMutableOrderedSet *mset = [NSMutableOrderedSet orderedSet];
         if ([mut[@"bridgedBundleIDs"] isKindOfClass:[NSArray class]] && [(NSArray *)mut[@"bridgedBundleIDs"] count] > 0) {
@@ -257,17 +301,38 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
     self.carPlayFiveColumnGrid = (fiveCol != nil) ? fiveCol.boolValue : YES;
 
     NSNumber *bMode = dict[@"bubbleDisplayMode"];
+    NSNumber *sbEn = dict[@"speedBubbleEnabled"];
     NSNumber *wbEn = dict[@"wazeBubbleEnabled"];
     if (bMode != nil) {
         NSInteger m = bMode.integerValue;
         if (m < 0 || m > 2) m = 0;
         self.bubbleDisplayMode = m;
         self.wazeBubbleEnabled = (m != 0);
+        self.speedBubbleEnabled = (m != 0);
+    } else if (sbEn != nil) {
+        BOOL enVal = sbEn.boolValue;
+        self.speedBubbleEnabled = enVal;
+        self.wazeBubbleEnabled = enVal;
+        self.bubbleDisplayMode = enVal ? 1 : 0;
     } else {
         BOOL enVal = (wbEn != nil) ? wbEn.boolValue : NO;
+        self.speedBubbleEnabled = enVal;
         self.wazeBubbleEnabled = enVal;
         self.bubbleDisplayMode = enVal ? 1 : 0;
     }
+
+    NSString *sbSrc = dict[@"speedBubbleSourceBundleID"];
+    if ([sbSrc isKindOfClass:[NSString class]] && sbSrc.length > 0) {
+        self.speedBubbleSourceBundleID = sbSrc;
+    } else {
+        self.speedBubbleSourceBundleID = @"";
+    }
+
+    NSNumber *gpsOff = dict[@"speedBubbleGPSOffsetKmh"];
+    NSInteger clampedOff = (gpsOff != nil) ? (NSInteger)llround(gpsOff.doubleValue) : 0;
+    if (clampedOff < -10) clampedOff = -10;
+    if (clampedOff > 10) clampedOff = 10;
+    self.speedBubbleGPSOffsetKmh = clampedOff;
 
     NSNumber *wbStyle = dict[@"wazeBubbleStyle"];
     self.wazeBubbleStyle = (wbStyle != nil) ? wbStyle.integerValue : 0;
@@ -444,6 +509,31 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
     return [self.bridgedBundleIDs containsObject:bundleID];
 }
 
+- (NSString *)resolvedSpeedBubbleSourceBundleID {
+    if (self.speedBubbleSourceBundleID.length > 0) {
+        return self.speedBubbleSourceBundleID;
+    }
+    if (self.preferredMapBundleID.length > 0) {
+        return self.preferredMapBundleID;
+    }
+    return @"com.waze.iphone";
+}
+
+- (BOOL)isSpeedBubbleSourceSelectedForBundleID:(NSString *)bundleID {
+    if (!bundleID.length) return NO;
+    NSString *src = [self resolvedSpeedBubbleSourceBundleID];
+    return [bundleID.lowercaseString isEqualToString:src.lowercaseString];
+}
+
+- (NSInteger)calibratedSpeedKmhFromRaw:(NSInteger)rawSpeedKmh {
+    NSInteger raw = MAX(0, rawSpeedKmh);
+    if (raw == 0) return 0; // Keep parked vehicles strictly at 0 km/h
+    NSInteger offset = self.speedBubbleGPSOffsetKmh;
+    if (offset < -10) offset = -10;
+    if (offset > 10) offset = 10;
+    return MAX(0, raw + offset);
+}
+
 - (void)setApp:(NSString *)bundleID bridged:(BOOL)bridged {
     if (!bundleID.length) return;
     NSMutableOrderedSet<NSString *> *set = [NSMutableOrderedSet orderedSetWithArray:self.bridgedBundleIDs ?: @[]];
@@ -458,7 +548,7 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
 - (BOOL)shouldShowBubbleForOverlayVisible:(BOOL)overlayVisible
                             workspaceMode:(NSInteger)mode
                            singleBundleID:(__unused NSString *)singleBid {
-    if (!self.enabled || !self.wazeBubbleEnabled || self.bubbleDisplayMode == 0) {
+    if (!self.enabled || (!self.speedBubbleEnabled && !self.wazeBubbleEnabled) || self.bubbleDisplayMode == 0) {
         return NO;
     }
     if (self.bubbleDisplayMode == 2) {
@@ -498,14 +588,33 @@ NSString * const kCAPrefsChangedNotification = @"com.carair.prefs.changed";
     NSString *path = [CAPrefs prefsPath];
     NSMutableDictionary *dict = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
     if (value) {
-        dict[key] = value;
+        if ([key isEqualToString:@"speedBubbleGPSOffsetKmh"]) {
+            NSInteger off = (NSInteger)llround([value doubleValue]);
+            if (off < -10) off = -10;
+            if (off > 10) off = 10;
+            dict[key] = @(off);
+        } else {
+            dict[key] = value;
+        }
     } else {
         [dict removeObjectForKey:key];
     }
     if ([key isEqualToString:@"bubbleDisplayMode"] && value != nil) {
-        dict[@"wazeBubbleEnabled"] = @([value integerValue] != 0);
-    } else if ([key isEqualToString:@"wazeBubbleEnabled"] && value != nil) {
-        dict[@"bubbleDisplayMode"] = [value boolValue] ? @1 : @0;
+        BOOL on = ([value integerValue] != 0);
+        dict[@"wazeBubbleEnabled"] = @(on);
+        dict[@"speedBubbleEnabled"] = @(on);
+    } else if (([key isEqualToString:@"wazeBubbleEnabled"] || [key isEqualToString:@"speedBubbleEnabled"]) && value != nil) {
+        BOOL on = [value boolValue];
+        dict[@"wazeBubbleEnabled"] = @(on);
+        dict[@"speedBubbleEnabled"] = @(on);
+        if (on) {
+            NSInteger curMode = dict[@"bubbleDisplayMode"] ? [dict[@"bubbleDisplayMode"] integerValue] : 0;
+            if (curMode == 0) {
+                dict[@"bubbleDisplayMode"] = @1;
+            }
+        } else {
+            dict[@"bubbleDisplayMode"] = @0;
+        }
     }
     if ([key isEqualToString:@"rightBundleID"] && [value isKindOfClass:[NSString class]] &&
         [CAPrefs isNavigationBundleID:value]) {

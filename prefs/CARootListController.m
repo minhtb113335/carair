@@ -97,7 +97,7 @@ extern char **environ;
     [card addSubview:titleLbl];
 
     UILabel *badgeLbl = [[UILabel alloc] initWithFrame:CGRectMake(172.0, 19.0, 142.0, 20.0)];
-    badgeLbl.text = @"v2.5.5 • iOS 15–16";
+    badgeLbl.text = @"v2.6.0 • iOS 15–16";
     badgeLbl.textColor = [UIColor colorWithRed:0.35 green:0.98 blue:0.72 alpha:1.0];
     badgeLbl.backgroundColor = [UIColor colorWithRed:0.10 green:0.45 blue:0.32 alpha:0.45];
     badgeLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
@@ -141,6 +141,24 @@ extern char **environ;
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[CAPrefs prefsPath]] ?: @{};
     NSString *key = [specifier propertyForKey:@"key"];
+    if ([key isEqualToString:@"speedBubbleEnabled"]) {
+        if (dict[@"bubbleDisplayMode"] != nil) {
+            return @([dict[@"bubbleDisplayMode"] integerValue] != 0);
+        }
+        if (dict[@"speedBubbleEnabled"] != nil) {
+            return @([dict[@"speedBubbleEnabled"] boolValue]);
+        }
+        if (dict[@"wazeBubbleEnabled"] != nil) {
+            return @([dict[@"wazeBubbleEnabled"] boolValue]);
+        }
+        return @NO;
+    }
+    if ([key isEqualToString:@"speedBubbleGPSOffsetKmh"] && dict[key] != nil) {
+        NSInteger off = (NSInteger)llround([dict[key] doubleValue]);
+        if (off < -10) off = -10;
+        if (off > 10) off = 10;
+        return @(off);
+    }
     if (key && dict[key] != nil) {
         return dict[key];
     }
@@ -150,12 +168,54 @@ extern char **environ;
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
     NSString *key = [specifier propertyForKey:@"key"];
     if (key) {
+        if ([key isEqualToString:@"speedBubbleGPSOffsetKmh"]) {
+            NSInteger off = (NSInteger)llround([value doubleValue]);
+            if (off < -10) off = -10;
+            if (off > 10) off = 10;
+            [[CAPrefs shared] updateValue:@(off) forKey:key];
+            [self reloadSpecifiers];
+            return;
+        }
         [[CAPrefs shared] updateValue:value forKey:key];
-        if ([key isEqualToString:@"splitRatio"]) {
-            notify_post("com.carair.split.ratio");
+        if ([key isEqualToString:@"splitRatio"] ||
+            [key isEqualToString:@"speedBubbleEnabled"] ||
+            [key isEqualToString:@"bubbleDisplayMode"]) {
+            if ([key isEqualToString:@"splitRatio"]) {
+                notify_post("com.carair.split.ratio");
+            }
             [self reloadSpecifiers];
         }
     }
+}
+
+- (id)readSpeedBubbleSourceValue:(__unused PSSpecifier *)specifier {
+    [[CAPrefs shared] reload];
+    NSString *src = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
+    NSString *low = src.lowercaseString;
+    if ([low containsString:@"vietmap"]) return @"vn.vietmap.live";
+    if ([low containsString:@"gofa"]) return @"com.lumi.GOFA";
+    if ([low containsString:@"wyn"]) return @"com.wynauto.wyn";
+    if ([low containsString:@"aimap"]) return @"vn.aimap.ios";
+    return @"com.waze.iphone";
+}
+
+- (void)setSpeedBubbleSourceValue:(id)value specifier:(__unused PSSpecifier *)specifier {
+    if (![value isKindOfClass:[NSString class]] || ![(NSString *)value length]) return;
+    [[CAPrefs shared] updateValue:value forKey:@"speedBubbleSourceBundleID"];
+    [self reloadSpecifiers];
+    [self setupBrandHeaderView];
+}
+
+- (NSString *)readGPSOffsetSummary:(__unused PSSpecifier *)specifier {
+    [[CAPrefs shared] reload];
+    NSInteger off = [CAPrefs shared].speedBubbleGPSOffsetKmh;
+    if (off == 0) return @"0 km/h (Chuẩn GPS)";
+    return [NSString stringWithFormat:@"%+ld km/h", (long)off];
+}
+
+- (void)resetSpeedBubbleGPSOffset {
+    [[CAPrefs shared] updateValue:@0 forKey:@"speedBubbleGPSOffsetKmh"];
+    [self reloadSpecifiers];
 }
 
 - (id)readPreferredMapSegment:(__unused PSSpecifier *)specifier {
@@ -362,6 +422,8 @@ extern char **environ;
 }
 
 - (void)testWazeBubbleDemo {
+    [[CAPrefs shared] reload];
+    NSString *srcBid = [[CAPrefs shared] resolvedSpeedBubbleSourceBundleID];
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd >= 0) {
         struct sockaddr_in addr;
@@ -369,7 +431,7 @@ extern char **environ;
         addr.sin_family = AF_INET;
         addr.sin_port = htons(49721);
         addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        NSString *pkt = @"WAZE|spd=58|lim=60|nav=1|trn=right|dst=150|st=Vo Van Kiet|alr=Camera toc do|alrD=220|src=demo";
+        NSString *pkt = [NSString stringWithFormat:@"SPEED_SRC|%@|spd=58|lim=60|nav=1|trn=right|dst=150|st=Vo Van Kiet|alr=Camera toc do|alrD=220|src=demo", srcBid];
         NSData *data = [pkt dataUsingEncoding:NSUTF8StringEncoding];
         sendto(fd, data.bytes, data.length, 0, (struct sockaddr *)&addr, sizeof(addr));
         close(fd);

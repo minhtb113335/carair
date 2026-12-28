@@ -448,7 +448,7 @@ static void CASyncPrefsOverUDPAsync(NSString *bundleID) {
         if (![resp hasPrefix:@"PREFS!|"]) return;
 
         BOOL enabled = YES, audioMix = YES, bridged = YES, forcePhone = YES, verbose = NO;
-        BOOL hosted = NO, freezeMap = NO;
+        BOOL hosted = NO, freezeMap = NO, speedSrc = NO;
         for (NSString *part in [[resp substringFromIndex:7] componentsSeparatedByString:@"|"]) {
             if ([part hasPrefix:@"enabled="]) enabled = [[part substringFromIndex:8] boolValue];
             else if ([part hasPrefix:@"audioMix="]) audioMix = [[part substringFromIndex:9] boolValue];
@@ -457,21 +457,25 @@ static void CASyncPrefsOverUDPAsync(NSString *bundleID) {
             else if ([part hasPrefix:@"verbose="]) verbose = [[part substringFromIndex:8] boolValue];
             else if ([part hasPrefix:@"hosted="]) hosted = [[part substringFromIndex:7] boolValue];
             else if ([part hasPrefix:@"freezeMap="]) freezeMap = [[part substringFromIndex:10] boolValue];
+            else if ([part hasPrefix:@"speedSrc="]) speedSrc = [[part substringFromIndex:9] boolValue];
         }
-        gIsBridgedClient = bridged;
+        gIsBridgedClient = (bridged || speedSrc);
         [[CAPrefs shared] applyRemoteSyncEnabled:enabled audioMix:audioMix forcePhone:forcePhone verbose:verbose];
         dispatch_async(dispatch_get_main_queue(), ^{
             gClientActivelyHostedInCarAir = (enabled && bridged && hosted);
-            if (enabled && bridged) {
+            if (enabled && (bridged || speedSrc)) {
                 CAStartClientKeyboardBridge(bundleID);
+                if (gIsNavigationApp && speedSrc && !hosted) {
+                    gClientHeadlessGPSOnly = YES;
+                }
                 if (gIsNavigationApp && freezeMap && !hosted) {
                     CAApplyMapDeepFreeze(YES, bundleID);
                 } else if (!gIsNavigationApp && hosted) {
                     CAApplyMediaDisplayLinkCap(YES);
                     CAStartClientMediaTelemetryTimerIfNeeded(bundleID);
                 }
-                CALogInfo(@"IPC", @"Synced client prefs from SpringBoard: enabled=%d bridged=%d hosted=%d freezeMap=%d isWaze=%d",
-                          enabled, bridged, hosted, freezeMap, gIsWazeApp);
+                CALogInfo(@"IPC", @"Synced client prefs from SpringBoard: enabled=%d bridged=%d speedSrc=%d hosted=%d freezeMap=%d isWaze=%d",
+                          enabled, bridged, speedSrc, hosted, freezeMap, gIsWazeApp);
             }
         });
     });
@@ -483,9 +487,16 @@ static BOOL CAIsNavigationBundleID(NSString *bid) {
     return ([low isEqualToString:@"com.waze.iphone"] ||
             [low isEqualToString:@"com.google.maps"] ||
             [low isEqualToString:@"com.apple.maps"] ||
+            [low isEqualToString:@"vn.vietmap.live"] ||
+            [low isEqualToString:@"com.lumi.gofa"] ||
+            [low isEqualToString:@"com.wynauto.wyn"] ||
+            [low isEqualToString:@"vn.aimap.ios"] ||
             [low containsString:@"waze"] ||
             [low containsString:@"navitel"] ||
             [low containsString:@"vietmap"] ||
+            [low containsString:@"gofa"] ||
+            [low containsString:@"wyn"] ||
+            [low containsString:@"aimap"] ||
             [low containsString:@"sygic"] ||
             [low containsString:@"here.mobility"]);
 }
@@ -2810,7 +2821,8 @@ static BOOL CAShouldBlockUnsolicitedAppleMusicNow(void) {
         // If prefs plist IS readable on disk (unsandboxed app) and explicitly disabled/unbridged, respect immediately.
         // If unreadable due to App Sandbox, assume bridged initially and sync authoritative flags from SpringBoard via UDP!
         if (prefs.prefsFileReadableOnDisk) {
-            if (!prefs.enabled || ![prefs isAppBridged:bundleID]) {
+            BOOL isSelectedSpeedSrc = prefs.speedBubbleEnabled && [prefs isSpeedBubbleSourceSelectedForBundleID:bundleID];
+            if (!prefs.enabled || (![prefs isAppBridged:bundleID] && !isSelectedSpeedSrc)) {
                 return;
             }
         }
@@ -2822,11 +2834,11 @@ static BOOL CAShouldBlockUnsolicitedAppleMusicNow(void) {
 
         CALogInstallCrashAndMemoryMonitors(bundleID);
         if (prefs.prefsFileReadableOnDisk) {
-            CALogInfo(@"CLIENT", @"CarAirClient v2.5.5 loaded in %@ (isNav=%d, isWaze=%d, isYT=%d, ytIPadBoot=%d, diskPrefsReadable=1, powerSaver=1)",
+            CALogInfo(@"CLIENT", @"CarAirClient v2.6.0 loaded in %@ (isNav=%d, isWaze=%d, isYT=%d, ytIPadBoot=%d, diskPrefsReadable=1, powerSaver=1)",
                       bundleID, gIsNavigationApp, gIsWazeApp, gIsYouTubeApp, CAIsYouTubeIPadLayoutActiveNow());
             CAStartClientKeyboardBridge(bundleID);
         } else if (gIsYouTubeApp) {
-            CALogInfo(@"CLIENT", @"CarAirClient v2.5.5 loaded in com.google.ios.youtube (ytIPadBoot=%d)",
+            CALogInfo(@"CLIENT", @"CarAirClient v2.6.0 loaded in com.google.ios.youtube (ytIPadBoot=%d)",
                       CAIsYouTubeIPadLayoutActiveNow());
         }
 

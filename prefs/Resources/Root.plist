@@ -289,9 +289,21 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Bong Bóng Nổi Tự Tắt/Mở Theo Bản Đồ</string>
+			<string>Bong Bóng Tốc Độ &amp; Hiệu Chỉnh GPS</string>
 			<key>footerText</key>
-			<string>Mặc định là "Tắt hẳn" ở cả 1 màn lẫn 2 màn hình để tuyệt đối không tự mở ngầm Waze gây tốn pin khi ngồi trên xe. Khi cần xem tốc độ trên 1 màn hình, bạn có thể chuyển sang "Tự tắt/mở (1 cửa)" hoặc bật nhanh trong nút App ngay trên màn hình xe.</string>
+			<string>Bật công tắc để hiển thị bong bóng tốc độ và chọn nguồn dữ liệu (Vietmap Live, GOFA, Waze, Wyn hoặc AIMap). Kéo thanh Hiệu chỉnh GPS (±10 km/h) nếu số hiển thị lệch với đồng hồ xe. Lưu ý: tốc độ khi xe đứng yên luôn giữ 0 km/h; biển giới hạn tốc độ hiển thị khi ứng dụng nguồn cung cấp dữ liệu đó (Waze hỗ trợ đọc trực tiếp Speedometer/HLP; các nguồn khác dùng GPS tiêu chuẩn).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.carair.prefs</string>
+			<key>key</key>
+			<string>speedBubbleEnabled</string>
+			<key>label</key>
+			<string>Bật bong bóng tốc độ</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -314,6 +326,76 @@
 				<integer>1</integer>
 				<integer>2</integer>
 			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>default</key>
+			<string>com.waze.iphone</string>
+			<key>defaults</key>
+			<string>com.carair.prefs</string>
+			<key>key</key>
+			<string>speedBubbleSourceBundleID</string>
+			<key>label</key>
+			<string>Nguồn dữ liệu tốc độ</string>
+			<key>get</key>
+			<string>readSpeedBubbleSourceValue:</string>
+			<key>set</key>
+			<string>setSpeedBubbleSourceValue:specifier:</string>
+			<key>validTitles</key>
+			<array>
+				<string>Vietmap Live</string>
+				<string>GOFA</string>
+				<string>Waze</string>
+				<string>Wyn</string>
+				<string>AIMap</string>
+			</array>
+			<key>validValues</key>
+			<array>
+				<string>vn.vietmap.live</string>
+				<string>com.lumi.GOFA</string>
+				<string>com.waze.iphone</string>
+				<string>com.wynauto.wyn</string>
+				<string>vn.aimap.ios</string>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>label</key>
+			<string>Hiệu chỉnh GPS (±10 km/h)</string>
+			<key>get</key>
+			<string>readGPSOffsetSummary:</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>min</key>
+			<integer>-10</integer>
+			<key>max</key>
+			<integer>10</integer>
+			<key>showValue</key>
+			<true/>
+			<key>isSegmented</key>
+			<true/>
+			<key>segmentCount</key>
+			<integer>20</integer>
+			<key>defaults</key>
+			<string>com.carair.prefs</string>
+			<key>key</key>
+			<string>speedBubbleGPSOffsetKmh</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Đặt lại hiệu chỉnh GPS về 0 km/h</string>
+			<key>action</key>
+			<string>resetSpeedBubbleGPSOffset</string>
 		</dict>
 		<dict>
 			<key>cell</key>
