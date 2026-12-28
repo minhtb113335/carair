@@ -71,7 +71,7 @@ jobs:
 
       - name: Build APT / Sileo Repository Metadata
         env:
-          CARAIR_REPO_URL: "https://hongson117.github.io/carair"
+          CARAIR_REPO_URL: "https://minhtb113335.github.io/carair"
         run: |
           python3 scripts/build_sileo_repo.py dist_debs prefs/Resources repo_dist
           # Preserve previous release .deb files from existing sileo-repo so cached Sileo clients never hit 404
